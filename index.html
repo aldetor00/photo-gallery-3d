@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Galleria</title>
+  <meta name="description" content="Una galleria d'arte in 3D da visitare con un avatar.">
+  <meta name="theme-color" content="#1d1a16">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icona-192.png">
+  <link rel="apple-touch-icon" href="./icona-180.png">
+</head>
+<body>
+  <canvas id="scena" tabindex="-1" aria-label="Galleria 3D esplorabile"></canvas>
+
+  <main id="ingresso">
+    <h1 class="nascosto">Galleria</h1>
+    <button id="entra">Entra nella galleria</button>
+    <p class="mouse">Cammina con WASD o le frecce, corri con Maiusc. Trascina per guardarti intorno, clicca un quadro per vederlo da vicino.</p>
+    <p class="dita">Cammina con la leva in basso a sinistra. Trascina per guardarti intorno, tocca un quadro per vederlo da vicino.</p>
+  </main>
+
+  <div id="cartello" class="visita"><span id="nomeSala" aria-live="polite"></span><span id="conteggio"></span></div>
+  <button id="aggiungi" class="visita modifica">Aggiungi foto</button>
+  <button id="vicino" class="visita" hidden></button>
+  <div id="leva" class="visita" aria-hidden="true"><i></i></div>
+  <div id="avviso" role="status" hidden></div>
+  <input id="file" type="file" accept="image/*" hidden>
+
+  <dialog id="visore" aria-label="Foto da vicino">
+    <img id="immagine" alt="">
+    <div id="scheda">
+      <div id="testo">
+        <h2 id="titoloFisso"></h2>
+        <label class="modifica" for="titolo">Titolo</label>
+        <input class="modifica" id="titolo" maxlength="80" placeholder="Senza titolo" autocomplete="off">
+        <span id="sala"></span>
+      </div>
+      <button class="piano modifica" id="sostituisci">Sostituisci foto</button>
+      <button class="modifica" id="togli">Togli dalla parete</button>
+      <button class="piano" id="precedente">Precedente</button>
+      <button class="piano" id="successiva">Successiva</button>
+      <button id="chiudi" autofocus>Torna in sala</button>
+    </div>
+  </dialog>
+
+  <p id="senza3d" hidden>Questo browser non riesce a mostrare il 3D. Aggiornalo, oppure attiva l'accelerazione hardware nelle impostazioni.</p>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

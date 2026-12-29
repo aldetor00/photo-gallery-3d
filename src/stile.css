@@ -1,0 +1,114 @@
+:root {
+  --marmo: #ebe6db;
+  --inchiostro: #29231c;
+  --petrolio: #1f4a43;
+  --pompeiano: #8a302b;
+  --oro: #c79a4a;
+  --bordo-su: max(16px, env(safe-area-inset-top));
+  --bordo-giu: max(16px, env(safe-area-inset-bottom));
+  --bordo-sx: max(16px, env(safe-area-inset-left));
+  --bordo-dx: max(16px, env(safe-area-inset-right));
+  font: 400 18px/1.4 "Alegreya Sans", sans-serif;
+  color: var(--inchiostro);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
+  background: #1d1a16; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#scena {
+  position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none;
+  opacity: 0; transition: opacity .9s; cursor: grab;
+}
+#scena:active { cursor: grabbing; }
+.pronta #scena { opacity: 1; }
+.nascosto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+button {
+  font: 500 1rem/1.2 "Alegreya Sans", sans-serif; color: var(--inchiostro); background: var(--marmo);
+  border: 0; border-radius: 3px; padding: 13px 18px; min-height: 46px; cursor: pointer; touch-action: manipulation;
+}
+button:hover { background: #fff; }
+:focus-visible { outline: 3px solid var(--oro); outline-offset: 3px; }
+
+/* Ingresso */
+#ingresso {
+  position: fixed; inset: auto 0 0; display: grid; justify-items: center; gap: 14px; text-align: center;
+  padding: 90px var(--bordo-dx) calc(var(--bordo-giu) + 3vh) var(--bordo-sx); color: #fff;
+  background: linear-gradient(transparent, rgba(24, 19, 14, .82) 55%);
+}
+.dentro #ingresso { display: none; }
+#ingresso p { margin: 0; max-width: 34em; text-wrap: balance; }
+#entra { font: 400 1.3rem/1 Marcellus, serif; padding: 17px 34px; background: var(--oro); }
+#entra:hover { background: #dcb265; }
+#entra:disabled { opacity: .6; cursor: wait; }
+.tocco .mouse, body:not(.tocco) .dita { display: none; }
+
+/* Durante la visita */
+.visita { visibility: hidden; }
+.dentro .visita { visibility: visible; }
+#cartello {
+  position: fixed; top: var(--bordo-su); left: var(--bordo-sx); color: #fff; pointer-events: none;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, .75), 0 0 2px rgba(0, 0, 0, .6);
+}
+#nomeSala { display: block; font: 400 1.6rem/1.15 Marcellus, serif; }
+#aggiungi { position: fixed; top: var(--bordo-su); right: var(--bordo-dx); }
+#vicino {
+  position: fixed; bottom: calc(var(--bordo-giu) + 10px); left: 50%; transform: translateX(-50%);
+  max-width: min(60vw, 420px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#leva {
+  display: none; position: fixed; left: calc(var(--bordo-sx) + 8px); bottom: calc(var(--bordo-giu) + 14px);
+  width: 124px; height: 124px; border-radius: 50%; touch-action: none;
+  background: rgba(30, 24, 18, .38); border: 2px solid rgba(255, 255, 255, .55);
+}
+#leva i { position: absolute; inset: 0; margin: auto; width: 54px; height: 54px; border-radius: 50%; background: var(--marmo); }
+.tocco #leva { display: block; }
+#avviso {
+  position: fixed; z-index: 2; top: calc(var(--bordo-su) + 66px); left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: min(92vw, 460px); padding: 12px 18px; border-radius: 3px; background: var(--petrolio); color: #fff;
+}
+#avviso button { margin-left: 14px; padding: 8px 14px; min-height: 44px; }
+
+/* Foto da vicino */
+#visore {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0;
+  padding: var(--bordo-su) var(--bordo-dx) var(--bordo-giu) var(--bordo-sx); background: #231d17; color: var(--marmo);
+}
+#visore[open] { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: 14px; }
+#visore::backdrop { background: #231d17; }
+#immagine { width: 100%; height: 100%; object-fit: contain; -webkit-user-select: none; }
+#scheda { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+#testo { flex: 1 1 240px; min-width: 0; display: grid; }
+#testo label { font-size: .95rem; }
+#titolo {
+  width: 100%; font: 400 1.5rem/1.3 Marcellus, serif; color: inherit; background: transparent; padding: 4px 0;
+  border: 0; border-bottom: 1px solid #8d8068; border-radius: 0; -webkit-user-select: text; user-select: text;
+}
+#titolo::placeholder { color: #a89b84; }
+#titoloFisso { font: 400 1.5rem/1.3 Marcellus, serif; margin: 0; overflow-wrap: anywhere; }
+#sala { color: #cbbfa8; }
+#visore .piano { background: #453a2e; color: var(--marmo); }
+#visore .piano:hover { background: #594b3c; }
+#togli { background: var(--pompeiano); color: #fff; }
+#togli:hover { background: #a33b35; }
+#senza3d { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; color: #fff; text-align: center; }
+
+@media (max-width: 560px) {
+  .tocco #vicino { left: auto; right: var(--bordo-dx); transform: none; bottom: calc(var(--bordo-giu) + 50px); max-width: calc(100vw - 190px); }
+  #scheda button { flex: 1 1 auto; padding-inline: 12px; }
+  #testo { flex-basis: 100%; }
+}
+@media (max-height: 480px) {
+  #ingresso { gap: 8px; padding-top: 40px; padding-bottom: var(--bordo-giu); }
+  #entra { padding: 13px 28px; }
+  #leva { width: 108px; height: 108px; }
+  /* Telefono in orizzontale: la scheda va di fianco alla foto */
+  #visore[open] { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 270px; }
+  #scheda { align-content: end; overflow-y: auto; padding: 4px; gap: 8px; }
+  #scheda button { flex: 1 1 auto; padding: 10px 12px; min-height: 44px; }
+  #testo { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { #scena { transition: none; } }
