@@ -1,60 +1,65 @@
-# Galleria
+# Photo Gallery 3D
 
-Una galleria d'arte in 3D da visitare con un avatar: un atrio e tre sale, 46 cornici, le tue foto alle pareti.
-Funziona nel browser su Mac, iPhone, iPad, Android, Windows e Linux.
+A 3D art gallery you explore with an avatar: an atrium and three rooms, 46 frames, your photos on the walls.
+It runs in the browser on Mac, iPhone, iPad, Android, Windows and Linux. Built with [Three.js](https://threejs.org).
 
-## Aprirla
+## Getting started
 
-```bash
-./avvia.sh
-```
-
-Per vederla da un telefono o un altro computer sulla stessa rete Wi-Fi:
+You need [Node.js](https://nodejs.org) 22 or later.
 
 ```bash
-./avvia.sh telefono
+npm install
+npm run dev
 ```
 
-e apri sul telefono l'indirizzo `Network` che compare. Usalo solo su reti di cui ti fidi.
+On Linux and macOS you can also use `./start.sh`, which opens the browser for you. To see the gallery from a phone
+or another computer on the same Wi-Fi network:
 
-## Comandi
+```bash
+./start.sh phone
+```
 
-| | Computer | Telefono e tablet |
+then open the `Network` address it prints. Only do this on networks you trust.
+
+## Controls
+
+| | Computer | Phone and tablet |
 |---|---|---|
-| Camminare | WASD o frecce (Maiusc per correre) | Leva in basso a sinistra |
-| Guardarsi intorno | Trascina col mouse | Trascina col dito |
-| Avvicinare la visuale | Rotella | Due dita |
-| Vedere un quadro | Clic sul quadro, oppure E o Invio da vicino | Tocca il quadro |
+| Walk | WASD or arrow keys (Shift to run) | Stick at the bottom left |
+| Look around | Drag with the mouse | Drag with a finger |
+| Zoom | Mouse wheel | Pinch |
+| See a painting | Click it, or press E or Enter when close | Tap it |
 
-## Due modi per mettere le foto
+## Two ways to add photos
 
-1. **Pulsante "Aggiungi foto"** (o trascinando i file nella pagina). Restano solo nel browser di quel
-   dispositivo: non vengono inviate a nessuno, ma non compaiono sugli altri dispositivi. Conserva gli originali:
-   se cancelli i dati del browser si perdono.
-2. **Cartella `foto`**. Queste foto entrano nel sito e le vede chiunque lo apra, da ogni dispositivo. Il nome
-   del file diventa il titolo; un numero davanti decide l'ordine (`01 - Tramonto.jpg`). Formati: JPG, PNG, WebP,
-   AVIF, GIF, TIFF. Le foto HEIC dell'iPhone vanno prima convertite in JPG.
+1. **The "Add photos" button** (or drop files onto the page). Photos stay in that device's browser: they aren't sent
+   to anyone, but they don't show up on other devices. Keep the originals, because clearing the browser data deletes
+   them.
+2. **The `photos` folder**. These photos become part of the site, and anyone who opens it can see them on any device.
+   The file name becomes the title, and a number at the start sets the order (`01 - Sunset.jpg`). Formats: JPG, PNG,
+   WebP, AVIF, GIF, TIFF. Convert iPhone HEIC photos to JPG first.
 
-Durante la build le foto della cartella vengono ridotte a 2048 pixel e perdono i metadati, posizione GPS compresa.
+Photos in the folder are shrunk to 2048 pixels and lose their metadata, including the GPS position.
 
-## Creare una versione personale, per esempio da regalare
+## Making a personal version, for example as a gift
 
 ```bash
-cp personale.esempio.js personale.js
+cp personal.example.js personal.js
 ```
 
-Scrivi in `personale.js` il nome della galleria, metti le immagini in `foto` e poi:
+Set the gallery name and language (`en` or `it`) in `personal.js`, put the pictures in `photos`, then run:
 
 ```bash
 npm run build
 ```
 
-La cartella `dist` è il sito pronto da caricare su un hosting per siti statici. `personale.js`, `foto` e `dist`
-sono esclusi da Git, quindi non finiscono nella repo. Attenzione: chiunque abbia l'indirizzo del sito pubblicato
-può vedere le foto; il sito chiede solo ai motori di ricerca di non indicizzarlo.
+The `dist` folder is the finished site, ready for any static hosting service. Git ignores `personal.js`, `photos` and
+`dist`, so they don't end up in the repository. Keep in mind that anyone with the address of the published site can see
+the photos; the site only asks search engines not to index it.
 
-Le impostazioni di partenza sono in `src/config.base.js`; sale, porte e arredi in `src/layout.js`.
+Default settings are in `src/config.base.js`; rooms, doors and furniture are in `src/layout.js`. To add a language,
+create a file in `src/locales` and register it in `src/i18n.js`.
 
-## Licenza
+## License
 
-MIT: vedi [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).

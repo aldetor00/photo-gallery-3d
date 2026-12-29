@@ -1,20 +1,23 @@
-// Impostazioni di partenza. Per la tua versione non serve toccarle:
-// copia personale.esempio.js in personale.js e cambia quello.
+// Default settings. You don't need to edit them for your own version:
+// copy personal.example.js to personal.js and change that instead.
 export const BASE = {
-  // Nome inciso sopra la porta dell'atrio.
-  nome: 'Galleria',
+  // Interface language: 'en' or 'it'.
+  language: 'en',
 
-  // false = chi visita può solo guardare (utile quando pubblichi il sito
-  // con le foto dentro la cartella foto). Le cornici vuote vengono nascoste.
-  permettiModifiche: true,
+  // Name engraved above the atrium door.
+  name: 'Gallery',
 
-  // Colori dell'avatar.
+  // false = visitors can only look (useful when you publish the site with
+  // your pictures in the photos folder). Empty frames are hidden.
+  allowEditing: true,
+
+  // Avatar colours.
   avatar: {
-    cappotto: '#c8963e',
-    sciarpa: '#8f2f2a',
-    pantaloni: '#2b3040',
-    scarpe: '#3a241a',
-    pelle: '#c98f6b',
-    capelli: '#2a1b14',
+    coat: '#c8963e',
+    scarf: '#8f2f2a',
+    trousers: '#2b3040',
+    shoes: '#3a241a',
+    skin: '#c98f6b',
+    hair: '#2a1b14',
   },
 };

@@ -1,4 +1,4 @@
-import personale from 'virtual:personale';
+import personal from 'virtual:personal';
 import { BASE } from './config.base.js';
 
-export const CONFIG = { ...BASE, ...personale, avatar: { ...BASE.avatar, ...personale.avatar } };
+export const CONFIG = { ...BASE, ...personal, avatar: { ...BASE.avatar, ...personal.avatar } };

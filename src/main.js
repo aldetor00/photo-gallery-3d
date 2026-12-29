@@ -3,358 +3,364 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import '@fontsource/marcellus/400.css';
 import '@fontsource/alegreya-sans/400.css';
 import '@fontsource/alegreya-sans/500.css';
-import './stile.css';
+import './style.css';
 import { CONFIG } from './config.js';
-import { H, risolviCollisioni, liberaPerCamera, salaIn } from './layout.js';
-import { costruisciEdificio } from './edificio.js';
-import { creaAvatar } from './avatar.js';
-import { Quadri } from './quadri.js';
-import { Comandi } from './comandi.js';
-import { chiediPersistenza } from './archivio.js';
+import { t } from './i18n.js';
+import { H, resolveCollisions, isClearForCamera, roomAt } from './layout.js';
+import { createBuilding } from './building.js';
+import { createAvatar } from './avatar.js';
+import { Paintings } from './paintings.js';
+import { Controls } from './controls.js';
+import { requestPersistence } from './storage.js';
 
 const $ = (s) => document.querySelector(s);
-const tocco = matchMedia('(pointer: coarse)').matches;
-const pocoMovimento = matchMedia('(prefers-reduced-motion: reduce)').matches;
-document.body.classList.toggle('tocco', tocco);
-document.title = CONFIG.nome;
-$('h1').textContent = CONFIG.nome;
+const touch = matchMedia('(pointer: coarse)').matches;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+document.body.classList.toggle('touch', touch);
+document.title = CONFIG.name;
+$('h1').textContent = CONFIG.name;
+document.documentElement.lang = CONFIG.language;
+document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = t[e.dataset.t]; });
+$('#title').placeholder = t.untitled;
+$('#scene').setAttribute('aria-label', t.sceneLabel);
+$('#viewer').setAttribute('aria-label', t.viewerLabel);
 
-const tela = $('#scena');
+const canvas = $('#scene');
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas: tela, antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 } catch (e) {
-  $('#senza3d').hidden = false;
-  $('#ingresso').hidden = true;
+  $('#no3d').hidden = false;
+  $('#entrance').hidden = true;
   throw e;
 }
 
-// I caratteri servono già pronti: finiscono disegnati dentro le texture.
+// Fonts must be ready up front: they get drawn into the textures.
 await Promise.allSettled([document.fonts.load('40px Marcellus'), document.fonts.load('27px "Alegreya Sans"')]);
 
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 0.95;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-// Se il telefono si riprende la scheda grafica mentre la pagina è in secondo piano,
-// si riparte da capo: le foto sono salvate.
-tela.addEventListener('webglcontextlost', (e) => e.preventDefault());
-tela.addEventListener('webglcontextrestored', () => location.reload());
-let densita = Math.min(devicePixelRatio, 2);
-renderer.setPixelRatio(densita);
+// If the phone takes the graphics context back while the page is in the
+// background, start over: the photos are saved.
+canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+canvas.addEventListener('webglcontextrestored', () => location.reload());
+let density = Math.min(devicePixelRatio, 2);
+renderer.setPixelRatio(density);
 
-const scena = new THREE.Scene();
-scena.background = new THREE.Color('#1d1a16');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#1d1a16');
 const pmrem = new THREE.PMREMGenerator(renderer);
-scena.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scena.environmentIntensity = 0.35;
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.35;
 pmrem.dispose();
 
 const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 80);
-const { occlusori } = costruisciEdificio(scena);
+const { occluders } = createBuilding(scene);
 
-// Un'unica luce con ombre, che segue l'avatar.
-const sole = new THREE.DirectionalLight('#ffffff', 0.9);
-sole.castShadow = true;
-sole.shadow.mapSize.set(1024, 1024);
-Object.assign(sole.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 14 });
-sole.shadow.radius = 4;
-sole.shadow.normalBias = 0.02;
-scena.add(sole, sole.target);
+// A single shadow-casting light that follows the avatar.
+const sun = new THREE.DirectionalLight('#ffffff', 0.9);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 14 });
+sun.shadow.radius = 4;
+sun.shadow.normalBias = 0.02;
+scene.add(sun, sun.target);
 
-const avatar = creaAvatar();
-avatar.radice.position.set(0, 0, 6.2);
-avatar.radice.rotation.y = Math.PI;
-scena.add(avatar.radice);
+const avatar = createAvatar();
+avatar.root.position.set(0, 0, 6.2);
+avatar.root.rotation.y = Math.PI;
+scene.add(avatar.root);
 
-const quadri = new Quadri(scena, renderer);
-const comandi = new Comandi(tela, $('#leva'));
-const pronte = quadri.carica().then(aggiornaConteggio);
+const paintings = new Paintings(scene, renderer);
+const controls = new Controls(canvas, $('#stick'));
+const ready = paintings.load().then(updateCount);
 
-/* ---------- Interfaccia ---------- */
-const file = $('#file'), visore = $('#visore'), avviso = $('#avviso'), vicino = $('#vicino');
-let destinazione = null, aperta = null, dentro = false, timerAvviso;
+/* ---------- Interface ---------- */
+const file = $('#file-input'), viewer = $('#viewer'), notice = $('#notice'), nearby = $('#nearby');
+let target = null, current = null, inside = false, noticeTimer;
 
-if (!CONFIG.permettiModifiche) document.querySelectorAll('.modifica').forEach((e) => e.remove());
+if (!CONFIG.allowEditing) document.querySelectorAll('.edit').forEach((e) => e.remove());
 
-function avvisa(testo, azione) {
-  clearTimeout(timerAvviso);
-  avviso.replaceChildren(document.createTextNode(testo));
-  if (azione) {
+function notify(text, action) {
+  clearTimeout(noticeTimer);
+  notice.replaceChildren(document.createTextNode(text));
+  if (action) {
     const b = document.createElement('button');
-    b.textContent = azione.etichetta;
-    b.onclick = () => { avviso.hidden = true; azione.fai(); };
-    avviso.append(b);
+    b.textContent = action.label;
+    b.onclick = () => { notice.hidden = true; action.run(); };
+    notice.append(b);
   }
-  avviso.hidden = false;
-  if (!azione?.resta) timerAvviso = setTimeout(() => { avviso.hidden = true; }, azione ? 8000 : 5000);
+  notice.hidden = false;
+  if (!action?.keep) noticeTimer = setTimeout(() => { notice.hidden = true; }, action ? 8000 : 5000);
 }
 
-function aggiornaConteggio() {
-  const n = quadri.appese.length;
-  $('#conteggio').textContent = n === 0 ? 'Nessuna foto appesa' : n === 1 ? '1 foto appesa' : `${n} foto appese`;
+function updateCount() {
+  const n = paintings.hung.length;
+  $('#count').textContent = t.count(n);
 }
 
-function scegliFoto(voce = null) {
-  if (!CONFIG.permettiModifiche) return;
-  destinazione = voce;
-  file.multiple = !voce;
+function pickPhotos(entry = null) {
+  if (!CONFIG.allowEditing) return;
+  target = entry;
+  file.multiple = !entry;
   file.value = '';
   file.click();
 }
 
-async function aggiungiFile(lista, voce) {
-  const immagini = [...lista].filter((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
-  if (!immagini.length) return avvisa('Questi file non sono immagini. Scegli foto JPG, PNG o WebP.');
-  chiediPersistenza();
-  let fatte = 0, illeggibili = 0, nonSalvate = 0, avanzate = 0;
-  for (const [i, f] of immagini.entries()) {
-    if (immagini.length > 1) avvisa(`Appendo la foto ${i + 1} di ${immagini.length}…`);
+async function addFiles(list, entry) {
+  const images = [...list].filter((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
+  if (!images.length) return notify(t.notImages);
+  requestPersistence();
+  let done = 0, unreadable = 0, notSaved = 0, leftOver = 0;
+  for (const [i, f] of images.entries()) {
+    if (images.length > 1) notify(t.hanging(i + 1, images.length));
     try {
-      const r = await quadri.aggiungi(f, voce);
-      fatte++;
-      if (!r.salvata) nonSalvate++;
+      const r = await paintings.add(f, entry);
+      done++;
+      if (!r.saved) notSaved++;
     } catch (e) {
-      if (e.message === 'pieno') { avanzate = immagini.length - i; break; }
+      if (e.message === 'full') { leftOver = images.length - i; break; }
       console.warn(e);
-      illeggibili++;
+      unreadable++;
     }
   }
-  aggiornaConteggio();
-  const frasi = [];
-  if (fatte) frasi.push(fatte === 1 ? 'Foto appesa.' : `${fatte} foto appese.`);
-  if (illeggibili) frasi.push(`${illeggibili === 1 ? 'Una foto non si apre' : `${illeggibili} foto non si aprono`} in questo browser: convertile in JPG e riprova.`);
-  if (avanzate) frasi.push(`Le pareti sono piene: ${avanzate} foto non hanno trovato posto. Togline qualcuna e riprova.`);
-  if (nonSalvate) frasi.push('Lo spazio del browser è finito o bloccato: ricaricando la pagina le ultime foto spariranno.');
-  avvisa(frasi.join(' '));
+  updateCount();
+  const sentences = [];
+  if (done) sentences.push(t.hung(done));
+  if (unreadable) sentences.push(t.unreadable(unreadable));
+  if (leftOver) sentences.push(t.full(leftOver));
+  if (notSaved) sentences.push(t.notSaved);
+  notify(sentences.join(' '));
 }
 
 file.addEventListener('change', async () => {
-  const voce = destinazione;
+  const entry = target;
   if (!file.files.length) return;
-  await aggiungiFile(file.files, voce);
-  if (voce && aperta === voce && visore.open) apri(voce);
+  await addFiles(file.files, entry);
+  if (entry && current === entry && viewer.open) openViewer(entry);
 });
 
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => {
   e.preventDefault();
-  if (CONFIG.permettiModifiche && e.dataTransfer.files.length) aggiungiFile(e.dataTransfer.files);
+  if (CONFIG.allowEditing && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
 });
 
-function entra() {
-  if (dentro) return;
-  dentro = true;
-  document.body.classList.add('dentro');
-  comandi.attivi = true;
-  comandi.yaw = 0;
-  tela.focus({ preventScroll: true });
+function enter() {
+  if (inside) return;
+  inside = true;
+  document.body.classList.add('inside');
+  controls.active = true;
+  controls.yaw = 0;
+  canvas.focus({ preventScroll: true });
 }
-$('#entra').onclick = entra;
+$('#enter').onclick = enter;
 
-function apri(v) {
-  if (!v?.foto) return scegliFoto(v);
-  aperta = v;
-  comandi.ferma();
-  const nome = v.foto.titolo || 'Senza titolo';
-  $('#immagine').src = v.foto.url;
-  $('#immagine').alt = nome;
-  const campo = $('#titolo');
-  const fisso = $('#titoloFisso');
-  const modificabile = CONFIG.permettiModifiche && !v.foto.pubblicata;
-  fisso.textContent = nome;
-  fisso.hidden = modificabile;
-  if (campo) campo.value = v.foto.titolo;
-  document.querySelectorAll('#visore .modifica').forEach((e) => { e.hidden = !modificabile; });
-  $('#sala').textContent = quadri.nomeSala(v);
-  const una = quadri.appese.length < 2;
-  $('#precedente').hidden = $('#successiva').hidden = una;
-  if (!visore.open) visore.showModal();
+function openViewer(v) {
+  if (!v?.photo) return pickPhotos(v);
+  current = v;
+  controls.stop();
+  const name = v.photo.title || t.untitled;
+  $('#picture').src = v.photo.url;
+  $('#picture').alt = name;
+  const field = $('#title');
+  const fixed = $('#fixed-title');
+  const editable = CONFIG.allowEditing && !v.photo.published;
+  fixed.textContent = name;
+  fixed.hidden = editable;
+  if (field) field.value = v.photo.title;
+  document.querySelectorAll('#viewer .edit').forEach((e) => { e.hidden = !editable; });
+  $('#viewer-room').textContent = paintings.roomName(v);
+  const single = paintings.hung.length < 2;
+  $('#previous').hidden = $('#next').hidden = single;
+  if (!viewer.open) viewer.showModal();
 }
-function salvaTitolo() {
-  const campo = $('#titolo');
-  if (!campo || !aperta?.foto || aperta.foto.pubblicata) return;
-  quadri.rinomina(aperta, campo.value.trim()).catch(() => avvisa('Il titolo non è stato salvato: lo spazio del browser è finito o bloccato.'));
+function saveTitle() {
+  const field = $('#title');
+  if (!field || !current?.photo || current.photo.published) return;
+  paintings.rename(current, field.value.trim()).catch(() => notify(t.titleNotSaved));
 }
-function scorri(passo) {
-  salvaTitolo();
-  const l = quadri.appese, i = l.indexOf(aperta);
-  apri(l[(i + passo + l.length) % l.length]);
+function browse(step) {
+  saveTitle();
+  const l = paintings.hung, i = l.indexOf(current);
+  openViewer(l[(i + step + l.length) % l.length]);
 }
-$('#precedente').onclick = () => scorri(-1);
-$('#successiva').onclick = () => scorri(1);
-$('#chiudi').onclick = () => visore.close();
-visore.addEventListener('close', () => { salvaTitolo(); aperta = null; $('#immagine').removeAttribute('src'); tela.focus({ preventScroll: true }); });
-visore.addEventListener('click', (e) => { if (e.target === visore) visore.close(); });
-visore.addEventListener('keydown', (e) => {
-  if (e.target.id === 'titolo') { if (e.key === 'Enter') { e.preventDefault(); visore.close(); } return; }
-  if (e.key === 'ArrowLeft') scorri(-1);
-  if (e.key === 'ArrowRight') scorri(1);
+$('#previous').onclick = () => browse(-1);
+$('#next').onclick = () => browse(1);
+$('#close').onclick = () => viewer.close();
+viewer.addEventListener('close', () => { saveTitle(); current = null; $('#picture').removeAttribute('src'); canvas.focus({ preventScroll: true }); });
+viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
+viewer.addEventListener('keydown', (e) => {
+  if (e.target.id === 'title') { if (e.key === 'Enter') { e.preventDefault(); viewer.close(); } return; }
+  if (e.key === 'ArrowLeft') browse(-1);
+  if (e.key === 'ArrowRight') browse(1);
 });
-if (CONFIG.permettiModifiche) {
-  $('#aggiungi').onclick = () => scegliFoto();
-  $('#sostituisci').onclick = () => { salvaTitolo(); scegliFoto(aperta); };
-  $('#togli').onclick = async () => {
-    const v = aperta;
-    salvaTitolo();
-    aperta = null;
-    visore.close();
-    const foto = await quadri.togli(v);
-    aggiornaConteggio();
-    avvisa('Foto tolta dalla parete.', {
-      etichetta: 'Rimettila',
-      fai: async () => { if (!v.foto) { await quadri.rimetti(v, foto); aggiornaConteggio(); } },
+if (CONFIG.allowEditing) {
+  $('#add-photos').onclick = () => pickPhotos();
+  $('#replace').onclick = () => { saveTitle(); pickPhotos(current); };
+  $('#take-down').onclick = async () => {
+    const v = current;
+    saveTitle();
+    current = null;
+    viewer.close();
+    const photo = await paintings.takeDown(v);
+    updateCount();
+    notify(t.removed, {
+      label: t.putBack,
+      run: async () => { if (!v.photo) { await paintings.putBack(v, photo); updateCount(); } },
     });
   };
 }
 
-let davanti = null;
-vicino.onclick = () => apri(davanti);
+let facing = null;
+nearby.onclick = () => openViewer(facing);
 addEventListener('keydown', (e) => {
-  if (visore.open || !dentro || e.target.closest?.('button')) return;
-  if ((e.code === 'KeyE' || e.key === 'Enter') && davanti) { e.preventDefault(); apri(davanti); }
+  if (viewer.open || !inside || e.target.closest?.('button')) return;
+  if ((e.code === 'KeyE' || e.key === 'Enter') && facing) { e.preventDefault(); openViewer(facing); }
 });
 
-const raggio = new THREE.Raycaster();
-function voceSotto(e) {
+const raycaster = new THREE.Raycaster();
+function entryUnder(e) {
   const p = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
-  raggio.setFromCamera(p, camera);
-  const [q] = raggio.intersectObjects(quadri.cliccabili, false);
+  raycaster.setFromCamera(p, camera);
+  const [q] = raycaster.intersectObjects(paintings.clickable, false);
   if (!q) return null;
-  raggio.far = q.distance - 0.1;
-  const coperto = raggio.intersectObjects(occlusori, false).length > 0;
-  raggio.far = Infinity;
-  return coperto ? null : q.object.userData.voce;
+  raycaster.far = q.distance - 0.1;
+  const covered = raycaster.intersectObjects(occluders, false).length > 0;
+  raycaster.far = Infinity;
+  return covered ? null : q.object.userData.entry;
 }
-tela.addEventListener('click', (e) => {
-  if (!dentro || comandi.trascinato) return;
-  const v = voceSotto(e);
-  if (v) apri(v);
+canvas.addEventListener('click', (e) => {
+  if (!inside || controls.dragged) return;
+  const v = entryUnder(e);
+  if (v) openViewer(v);
 });
-if (!tocco) {
-  tela.addEventListener('pointermove', (e) => {
-    if (dentro && !e.buttons) tela.style.cursor = voceSotto(e) ? 'pointer' : '';
+if (!touch) {
+  canvas.addEventListener('pointermove', (e) => {
+    if (inside && !e.buttons) canvas.style.cursor = entryUnder(e) ? 'pointer' : '';
   });
 }
 
-/* ---------- Ciclo ---------- */
-function ridimensiona() {
-  const l = innerWidth, a = innerHeight;
-  camera.aspect = l / a;
-  // In verticale serve più campo visivo per vedere i quadri ai lati.
-  camera.fov = l < a ? 74 : 58;
+/* ---------- Loop ---------- */
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  camera.aspect = w / h;
+  // Portrait screens need a wider view to see the paintings at the sides.
+  camera.fov = w < h ? 74 : 58;
   camera.updateProjectionMatrix();
-  renderer.setSize(l, a, false);
+  renderer.setSize(w, h, false);
 }
-addEventListener('resize', ridimensiona);
-ridimensiona();
+addEventListener('resize', resize);
+resize();
 
-const pos = avatar.radice.position;
+const pos = avatar.root.position;
 const vel = new THREE.Vector3();
-const mira = new THREE.Vector3(), dir = new THREE.Vector3(), prova = new THREE.Vector3();
-let distCamera = 3.4, salaAttuale = null, yawMorbido = 0, pitchMorbido = 0.12;
+const aim = new THREE.Vector3(), dir = new THREE.Vector3(), probe = new THREE.Vector3();
+let cameraDistance = 3.4, currentRoom = null, smoothYaw = 0, smoothPitch = 0.12;
 
-function aggiornaMovimento(dt) {
-  const m = comandi.movimento();
+function updateMovement(dt) {
+  const m = controls.movement();
   const n = Math.hypot(m.x, m.y);
-  const v = m.corsa ? 5 : 2.9;
-  const s = Math.sin(comandi.yaw), c = Math.cos(comandi.yaw);
-  const tx = (-s * m.y + c * m.x) * v, tz = (-c * m.y - s * m.x) * v;
+  const v = m.run ? 5 : 2.9;
+  const s = Math.sin(controls.yaw), c = Math.cos(controls.yaw);
+  const vx = (-s * m.y + c * m.x) * v, vz = (-c * m.y - s * m.x) * v;
   const k = 1 - Math.exp(-dt * (n ? 9 : 13));
-  vel.x += (tx - vel.x) * k;
-  vel.z += (tz - vel.z) * k;
+  vel.x += (vx - vel.x) * k;
+  vel.z += (vz - vel.z) * k;
   const px = pos.x, pz = pos.z;
-  // Passi piccoli: anche con pochi fotogrammi non si attraversano i muri.
-  const passi = Math.max(1, Math.ceil((Math.hypot(vel.x, vel.z) * dt) / 0.12));
-  for (let i = 0; i < passi; i++) {
-    pos.x += (vel.x * dt) / passi;
-    pos.z += (vel.z * dt) / passi;
-    risolviCollisioni(pos, 0.32);
+  // Small steps: walls can't be crossed even at low frame rates.
+  const steps = Math.max(1, Math.ceil((Math.hypot(vel.x, vel.z) * dt) / 0.12));
+  for (let i = 0; i < steps; i++) {
+    pos.x += (vel.x * dt) / steps;
+    pos.z += (vel.z * dt) / steps;
+    resolveCollisions(pos, 0.32);
   }
-  const reale = Math.hypot(pos.x - px, pos.z - pz) / dt;
+  const actual = Math.hypot(pos.x - px, pos.z - pz) / dt;
   if (n > 0.05) {
-    const angolo = Math.atan2(tx, tz);
-    let d = angolo - avatar.radice.rotation.y;
+    const angle = Math.atan2(vx, vz);
+    let d = angle - avatar.root.rotation.y;
     d = Math.atan2(Math.sin(d), Math.cos(d));
-    avatar.radice.rotation.y += d * (1 - Math.exp(-dt * 11));
-    // La telecamera accompagna le curve, se non la stai già girando tu.
-    if (performance.now() - comandi.ultimoTrascinamento > 700) comandi.yaw -= m.x * 1.15 * dt;
+    avatar.root.rotation.y += d * (1 - Math.exp(-dt * 11));
+    // The camera follows turns, unless the visitor is already turning it.
+    if (performance.now() - controls.lastDrag > 700) controls.yaw -= m.x * 1.15 * dt;
   }
-  avatar.anima(dt, reale);
+  avatar.animate(dt, actual);
 }
 
-function aggiornaCamera(dt, t) {
-  const segui = 1 - Math.exp(-dt * 16);
-  yawMorbido += (comandi.yaw - yawMorbido) * segui;
-  pitchMorbido += (comandi.pitch - pitchMorbido) * segui;
-  let yaw = yawMorbido, pitch = pitchMorbido, voluta = comandi.distanza;
-  if (!dentro) {
-    yaw = pocoMovimento ? 0 : Math.sin(t * 0.22) * 0.13;
-    pitch = -0.04; voluta = 3.2;
+function updateCamera(dt, time) {
+  const follow = 1 - Math.exp(-dt * 16);
+  smoothYaw += (controls.yaw - smoothYaw) * follow;
+  smoothPitch += (controls.pitch - smoothPitch) * follow;
+  let yaw = smoothYaw, pitch = smoothPitch, wanted = controls.distance;
+  if (!inside) {
+    yaw = reducedMotion ? 0 : Math.sin(time * 0.22) * 0.13;
+    pitch = -0.04; wanted = 3.2;
   }
-  mira.set(pos.x, 1.62, pos.z);
+  aim.set(pos.x, 1.62, pos.z);
   dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-  let libera = 0.25;
-  for (let d = 0.25; d <= voluta; d += 0.07) {
-    prova.copy(mira).addScaledVector(dir, d);
-    if (prova.y > H - 0.5 || prova.y < 0.25 || !liberaPerCamera(prova.x, prova.y, prova.z)) break;
-    libera = d;
+  let clear = 0.25;
+  for (let d = 0.25; d <= wanted; d += 0.07) {
+    probe.copy(aim).addScaledVector(dir, d);
+    if (probe.y > H - 0.5 || probe.y < 0.25 || !isClearForCamera(probe.x, probe.y, probe.z)) break;
+    clear = d;
   }
-  // Si avvicina subito agli ostacoli, si allontana con calma.
-  distCamera = libera < distCamera ? libera : distCamera + (libera - distCamera) * (1 - Math.exp(-dt * 5));
-  camera.position.copy(mira).addScaledVector(dir, distCamera);
+  // Moves in quickly near obstacles, moves out gently.
+  cameraDistance = clear < cameraDistance ? clear : cameraDistance + (clear - cameraDistance) * (1 - Math.exp(-dt * 5));
+  camera.position.copy(aim).addScaledVector(dir, cameraDistance);
   camera.rotation.set(-pitch, yaw, 0, 'YXZ');
-  avatar.corpo.visible = distCamera > 0.75;
+  avatar.body.visible = cameraDistance > 0.75;
 }
 
-function aggiornaInterfaccia() {
-  const s = salaIn(pos.x, pos.z);
-  if (s && s !== salaAttuale) { salaAttuale = s; $('#nomeSala').textContent = s.nome; }
-  const v = dentro && !visore.open ? quadri.vicino(pos) : null;
-  if (v !== davanti || (v && vicino.dataset.t !== (v.foto?.titolo ?? '+'))) {
-    davanti = v;
-    vicino.hidden = !v;
+function updateInterface() {
+  const s = roomAt(pos.x, pos.z);
+  if (s && s !== currentRoom) { currentRoom = s; $('#room-name').textContent = t.rooms[s.id]; }
+  const v = inside && !viewer.open ? paintings.nearby(pos) : null;
+  if (v !== facing || (v && nearby.dataset.title !== (v.photo?.title ?? '+'))) {
+    facing = v;
+    nearby.hidden = !v;
     if (v) {
-      vicino.dataset.t = v.foto?.titolo ?? '+';
-      vicino.textContent = v.foto ? `Guarda ${v.foto.titolo ? `“${v.foto.titolo}”` : 'la foto'}` : 'Aggiungi qui una foto';
+      nearby.dataset.title = v.photo?.title ?? '+';
+      nearby.textContent = v.photo ? t.look(v.photo.title) : t.addHere;
     }
   }
 }
 
-// Se il dispositivo fatica a lungo si riduce la risoluzione, e si riprova ad
-// alzarla un paio di volte quando torna fluido.
-const densitaMax = densita, densitaMin = Math.min(1, densita);
-let fotogrammi = 0, inizio = performance.now(), lente = 0, fluide = 0, recuperi = 2;
-function regolaQualita(ora) {
-  fotogrammi++;
-  if (ora - inizio < 2000) return;
-  const fps = (fotogrammi * 1000) / (ora - inizio);
-  fotogrammi = 0; inizio = ora;
-  lente = fps < 38 ? lente + 1 : 0;
-  fluide = fps > 54 ? fluide + 1 : 0;
-  let nuova = densita;
-  if (lente >= 2) { nuova = Math.max(densitaMin, densita * 0.8); lente = 0; }
-  else if (fluide >= 5 && densita < densitaMax && recuperi > 0) { nuova = Math.min(densitaMax, densita * 1.25); fluide = 0; recuperi--; }
-  if (nuova !== densita) { densita = nuova; renderer.setPixelRatio(densita); ridimensiona(); }
+// If the device struggles for a while, lower the resolution, then try to
+// raise it again a couple of times once it runs smoothly.
+const maxDensity = density, minDensity = Math.min(1, density);
+let frames = 0, start = performance.now(), slow = 0, smooth = 0, recoveries = 2;
+function tuneQuality(now) {
+  frames++;
+  if (now - start < 2000) return;
+  const fps = (frames * 1000) / (now - start);
+  frames = 0; start = now;
+  slow = fps < 38 ? slow + 1 : 0;
+  smooth = fps > 54 ? smooth + 1 : 0;
+  let next = density;
+  if (slow >= 2) { next = Math.max(minDensity, density * 0.8); slow = 0; }
+  else if (smooth >= 5 && density < maxDensity && recoveries > 0) { next = Math.min(maxDensity, density * 1.25); smooth = 0; recoveries--; }
+  if (next !== density) { density = next; renderer.setPixelRatio(density); resize(); }
 }
-document.addEventListener('visibilitychange', () => { fotogrammi = 0; inizio = performance.now(); });
+document.addEventListener('visibilitychange', () => { frames = 0; start = performance.now(); });
 
-let prima = performance.now();
-function passo(dt, ora) {
-  aggiornaMovimento(dt);
-  aggiornaCamera(dt, ora / 1000);
-  aggiornaInterfaccia();
-  sole.position.set(pos.x + 1.6, 7, pos.z + 1.2);
-  sole.target.position.copy(pos);
+let last = performance.now();
+function advance(dt, now) {
+  updateMovement(dt);
+  updateCamera(dt, now / 1000);
+  updateInterface();
+  sun.position.set(pos.x + 1.6, 7, pos.z + 1.2);
+  sun.target.position.copy(pos);
 }
-renderer.setAnimationLoop((ora) => {
-  const dt = Math.min(0.06, Math.max(0.001, (ora - prima) / 1000));
-  prima = ora;
-  passo(dt, ora);
-  // Con una foto a tutto schermo la scena dietro può riposare.
-  if (!visore.open) renderer.render(scena, camera);
-  regolaQualita(ora);
+renderer.setAnimationLoop((now) => {
+  const dt = Math.min(0.06, Math.max(0.001, (now - last) / 1000));
+  last = now;
+  advance(dt, now);
+  // With a photo open full screen, the scene behind it can rest.
+  if (!viewer.open) renderer.render(scene, camera);
+  tuneQuality(now);
 });
 
-document.body.classList.add('pronta');
-if (import.meta.env.DEV) window.galleria = { quadri, comandi, pos, camera, renderer, scena, entra, apri, passo, pronte };
+document.body.classList.add('ready');
+if (import.meta.env.DEV) window.gallery = { paintings, controls, pos, camera, renderer, scene, enter, openViewer, advance, ready };

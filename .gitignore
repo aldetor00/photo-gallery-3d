@@ -2,7 +2,7 @@ node_modules
 dist
 .claude
 
-# Contenuti personali: non devono mai finire nella repo pubblica
-/foto/*
-!/foto/.gitkeep
-/personale.js
+# Personal content: it must never end up in the public repository
+/photos/*
+!/photos/.gitkeep
+/personal.js
