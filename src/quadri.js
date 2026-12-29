@@ -77,16 +77,19 @@ export class Quadri {
   async carica() {
     this.voci.forEach((v) => this.#appendi(v));
     let locali = [];
-    try { locali = await archivio.leggiTutte(); } catch (e) { console.warn('Archivio non disponibile', e); }
+    // In sola lettura si vedono solo le foto pubblicate, come le vedrà chi visita.
+    if (CONFIG.permettiModifiche) {
+      try { locali = await archivio.leggiTutte(); } catch (e) { console.warn('Archivio non disponibile', e); }
+    }
     const lavori = [];
     for (const f of locali) {
       const v = this.voci.find((x) => x.posto.id === f.posto);
       if (v) { v.foto = { ...f, url: URL.createObjectURL(new Blob([f.dati], { type: 'image/jpeg' })) }; lavori.push(v); }
     }
-    for (const file of elenco) {
+    for (const { nome, file } of elenco) {
       const v = this.libere[0];
       if (!v) break;
-      v.foto = { titolo: titoloDaFile(file), url: `./foto/${encodeURIComponent(file)}`, pubblicata: true };
+      v.foto = { titolo: titoloDaFile(nome), url: `./${file}`, pubblicata: true };
       lavori.push(v);
     }
     // Una alla volta, per non riempire la memoria dei telefoni.

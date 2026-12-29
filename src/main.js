@@ -135,7 +135,6 @@ file.addEventListener('change', async () => {
   await aggiungiFile(file.files, voce);
   if (voce && aperta === voce && visore.open) apri(voce);
 });
-$('#aggiungi').onclick = () => scegliFoto();
 
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => {
@@ -193,6 +192,7 @@ visore.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') scorri(1);
 });
 if (CONFIG.permettiModifiche) {
+  $('#aggiungi').onclick = () => scegliFoto();
   $('#sostituisci').onclick = () => { salvaTitolo(); scegliFoto(aperta); };
   $('#togli').onclick = async () => {
     const v = aperta;
